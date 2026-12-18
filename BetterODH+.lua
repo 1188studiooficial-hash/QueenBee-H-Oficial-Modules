@@ -1,0 +1,1498 @@
+--> BetterODH+ | Overdrive H plugin
+local shared = odh_shared_plugins
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+
+local tab = shared.CreateTab("BetterODH+", "/1188studiooficial-hash/Astro-Better-ODH/refs/heads/main/Better%20ODH%20Icon")
+local graphics_section = tab:AddSection("Custom Graphics", "VISUALS")
+local perf_fps_section = tab:AddSection("Performance & FPS", "BOOST")
+local misc_section = tab:AddSection("Misc", "UTILITIES")
+local trickshot_section = tab:AddSection("Trickshot", "MOVEMENT & TOYS")
+local custom_section = tab:AddSection("Custom", "MOBILE UI")
+
+local function destroy(obj)
+    if obj then obj:Destroy() end
+    return nil
+end
+
+--------------------------------------------------------------------
+-- CUSTOM GRAPHICS (RTX, TIME OF DAY Y EFECTOS)
+--------------------------------------------------------------------
+-- Capas, de abajo hacia arriba: valores originales -> Time of Day -> RTX ->
+-- Custom Graphics. refresh() lo recalcula todo, así que activar o desactivar una
+-- capa nunca pisa a las demás, y al apagarla solo se restaura lo que tocó.
+do
+    local Terrain = workspace:FindFirstChildOfClass("Terrain")
+    local DEFAULT_MODE = "Default (Original Game Time)"
+
+    local function rgb(r, g, b)
+        return Color3.fromRGB(r, g, b)
+    end
+
+    local function setProp(object, prop, value)
+        if object[prop] == value then return end
+        pcall(function() object[prop] = value end)
+    end
+
+    ----------------------------------------------------------------
+    -- Valores originales
+    ----------------------------------------------------------------
+    local TIME_PROPS = {
+        "ClockTime", "Brightness", "GeographicLatitude", "ExposureCompensation",
+        "Ambient", "OutdoorAmbient", "ColorShift_Bottom", "ColorShift_Top",
+    }
+    local OTHER_PROPS = {
+        "Technology", "GlobalShadows", "ShadowSoftness",
+        "EnvironmentDiffuseScale", "EnvironmentSpecularScale",
+    }
+
+    local defaults = {}
+    for _, prop in ipairs(TIME_PROPS) do defaults[prop] = Lighting[prop] end
+    for _, prop in ipairs(OTHER_PROPS) do defaults[prop] = Lighting[prop] end
+
+    local WATER_PROPS = {"WaterTransparency", "WaterReflectance", "WaterWaveSize", "WaterWaveSpeed"}
+    local RTX_WATER = {WaterTransparency = 0.01, WaterReflectance = 1.0, WaterWaveSize = 0.25, WaterWaveSpeed = 16}
+    local defaultWater = {}
+    if Terrain then
+        for _, prop in ipairs(WATER_PROPS) do defaultWater[prop] = Terrain[prop] end
+    end
+
+    ----------------------------------------------------------------
+    -- Presets de Time of Day
+    ----------------------------------------------------------------
+    local NIGHT_SKY = {
+        SkyboxBk = "rbxassetid://826027103",
+        SkyboxDn = "rbxassetid://826027117",
+        SkyboxFt = "rbxassetid://826027137",
+        SkyboxLf = "rbxassetid://826027161",
+        SkyboxRt = "rbxassetid://826027189",
+        SkyboxUp = "rbxassetid://826027228",
+    }
+
+    local TIME_PRESETS = {
+        ["Morning (Clean Golden)"] = {
+            ClockTime = 7.0, Brightness = 3.2, GeographicLatitude = -25, ExposureCompensation = 0.3,
+            Ambient = rgb(55, 50, 45), OutdoorAmbient = rgb(190, 160, 130),
+            ColorShift_Bottom = rgb(20, 15, 10), ColorShift_Top = rgb(255, 235, 205),
+            Atmosphere = {Density = 0.3, Offset = 0.2, Glare = 0.4, Haze = 2,
+                Color = rgb(255, 225, 185), Decay = rgb(110, 85, 65)},
+        },
+        ["Midday (Vibrant Sun)"] = {
+            ClockTime = 13.0, Brightness = 4.0, GeographicLatitude = 10, ExposureCompensation = 0.35,
+            Ambient = rgb(60, 65, 80), OutdoorAmbient = rgb(180, 200, 230),
+            ColorShift_Bottom = rgb(20, 30, 50), ColorShift_Top = rgb(255, 255, 245),
+            Atmosphere = {Density = 0.2, Offset = 0, Glare = 0.4, Haze = 1,
+                Color = rgb(200, 220, 255), Decay = rgb(90, 120, 160)},
+        },
+        ["Afternoon (Golden Hour)"] = {
+            ClockTime = 16.5, Brightness = 3.6, GeographicLatitude = -15, ExposureCompensation = 0.38,
+            Ambient = rgb(70, 45, 35), OutdoorAmbient = rgb(220, 140, 70),
+            ColorShift_Bottom = rgb(70, 30, 15), ColorShift_Top = rgb(255, 180, 90),
+            Atmosphere = {Density = 0.35, Offset = 0.4, Glare = 0.7, Haze = 3,
+                Color = rgb(255, 150, 60), Decay = rgb(110, 50, 25)},
+        },
+        ["Sunset (Natural Warmth)"] = {
+            ClockTime = 18.2, Brightness = 3.4, GeographicLatitude = -50, ExposureCompensation = 0.35,
+            Ambient = rgb(65, 45, 40), OutdoorAmbient = rgb(210, 130, 85),
+            ColorShift_Bottom = rgb(50, 20, 20), ColorShift_Top = rgb(255, 170, 110),
+            Atmosphere = {Density = 0.3, Offset = 0.4, Glare = 0.6, Haze = 3,
+                Color = rgb(255, 160, 100), Decay = rgb(90, 50, 40)},
+        },
+        ["Night (Cool Moonlight)"] = {
+            ClockTime = 0.0, Brightness = 2.0, GeographicLatitude = 45, ExposureCompensation = 0.5,
+            Ambient = rgb(25, 35, 60), OutdoorAmbient = rgb(40, 70, 120),
+            ColorShift_Bottom = rgb(10, 20, 45), ColorShift_Top = rgb(130, 190, 255),
+            Atmosphere = {Density = 0.4, Offset = 0, Glare = 0.3, Haze = 2,
+                Color = rgb(30, 50, 90), Decay = rgb(15, 25, 50)},
+            Sky = true,
+        },
+        ["Midnight (Pitch Black & Stars)"] = {
+            ClockTime = 1.5, Brightness = 1.2, GeographicLatitude = 90, ExposureCompensation = 0.2,
+            Ambient = rgb(10, 12, 20), OutdoorAmbient = rgb(15, 25, 45),
+            ColorShift_Bottom = rgb(5, 8, 15), ColorShift_Top = rgb(80, 120, 200),
+            Atmosphere = {Density = 0.6, Offset = 0, Glare = 0.2, Haze = 6,
+                Color = rgb(10, 20, 40), Decay = rgb(5, 10, 20)},
+            Sky = true,
+        },
+    }
+
+    local TIME_MODE_LIST = {
+        DEFAULT_MODE, "Morning (Clean Golden)", "Midday (Vibrant Sun)", "Afternoon (Golden Hour)",
+        "Sunset (Natural Warmth)", "Night (Cool Moonlight)", "Midnight (Pitch Black & Stars)",
+    }
+
+    ----------------------------------------------------------------
+    -- Efectos del preset RTX
+    ----------------------------------------------------------------
+    local RTX_EFFECTS = {
+        {class = "BloomEffect", props = {Intensity = 0.40, Size = 3500, Threshold = 0.65}},
+        {class = "ColorCorrectionEffect", props = {
+            Brightness = 0.15, Contrast = 0.45, Saturation = 0.35, TintColor = rgb(255, 245, 230)}},
+        {class = "DepthOfFieldEffect", props = {
+            FarIntensity = 0.08, FocusDistance = 28, InFocusRadius = 20, NearIntensity = 0.15}},
+        {class = "SunRaysEffect", props = {Intensity = 0.35, Spread = 0.85}},
+    }
+
+    ----------------------------------------------------------------
+    -- Estado
+    ----------------------------------------------------------------
+    local rtxEnabled = false
+    local rtxApplied = false
+    local timeEnabled = false
+    local timeMode = DEFAULT_MODE
+
+    local custom = {
+        enabled = false,
+        brightness = 20,   -- /10
+        saturation = 35,   -- /100
+        contrast = 30,     -- /100
+        bloom = 0.45,
+        bloomSize = 3500,
+        sunrays = 0.35,
+        reflections = 2.5,
+    }
+
+    local applied = {}        -- propiedades de Lighting que este módulo ha modificado
+    local atmosphere, sky
+    local rtxInstances = {}
+    local customCC, customBloom, customRays
+
+    local function ensure(instance, className)
+        if instance and instance.Parent then return instance end
+        local new = Instance.new(className)
+        new.Parent = Lighting
+        return new
+    end
+
+    ----------------------------------------------------------------
+    -- Sincronización de cada capa
+    ----------------------------------------------------------------
+    local function writeLighting(target)
+        for prop, value in pairs(target) do
+            applied[prop] = true
+            setProp(Lighting, prop, value)
+        end
+
+        for prop in pairs(applied) do
+            if target[prop] == nil then
+                applied[prop] = nil
+                setProp(Lighting, prop, defaults[prop])
+            end
+        end
+    end
+
+    local function syncAtmosphere(preset)
+        if not (preset and preset.Atmosphere) then
+            atmosphere = destroy(atmosphere)
+            return
+        end
+
+        atmosphere = ensure(atmosphere, "Atmosphere")
+        for key, value in pairs(preset.Atmosphere) do
+            setProp(atmosphere, key, value)
+        end
+    end
+
+    local function syncSky(preset)
+        if not (preset and preset.Sky) then
+            sky = destroy(sky)
+            return
+        end
+        if Lighting:FindFirstChild("CustomGraySky") then return end -- el Gray Skybox manda
+
+        sky = ensure(sky, "Sky")
+        for key, value in pairs(NIGHT_SKY) do
+            setProp(sky, key, value)
+        end
+    end
+
+    local function syncRtxEffects()
+        if not rtxEnabled then
+            for index, instance in pairs(rtxInstances) do
+                instance:Destroy()
+                rtxInstances[index] = nil
+            end
+            return
+        end
+
+        for index, definition in ipairs(RTX_EFFECTS) do
+            local instance = rtxInstances[index]
+            if not instance or not instance.Parent then
+                instance = Instance.new(definition.class)
+                for key, value in pairs(definition.props) do
+                    instance[key] = value
+                end
+                instance.Parent = Lighting
+                rtxInstances[index] = instance
+            end
+        end
+    end
+
+    -- Agua y calidad gráfica: solo al encender/apagar RTX
+    local function syncRtxWorld()
+        if rtxEnabled == rtxApplied then return end
+        rtxApplied = rtxEnabled
+
+        if Terrain then
+            for _, prop in ipairs(WATER_PROPS) do
+                local value = defaultWater[prop]
+                if rtxEnabled then value = RTX_WATER[prop] end
+                setProp(Terrain, prop, value)
+            end
+        end
+
+        pcall(function()
+            settings().Rendering.QualityLevel = rtxEnabled and Enum.QualityLevel.Level21 or Enum.QualityLevel.Automatic
+        end)
+    end
+
+    local function syncCustomEffects()
+        if not custom.enabled then
+            customCC, customBloom, customRays = destroy(customCC), destroy(customBloom), destroy(customRays)
+            return
+        end
+
+        customCC = ensure(customCC, "ColorCorrectionEffect")
+        customCC.Saturation = custom.saturation / 100
+        customCC.Contrast = custom.contrast / 100
+
+        customBloom = ensure(customBloom, "BloomEffect")
+        customBloom.Intensity = custom.bloom
+        customBloom.Size = custom.bloomSize
+
+        customRays = ensure(customRays, "SunRaysEffect")
+        customRays.Intensity = custom.sunrays
+        customRays.Spread = 0.85
+    end
+
+    local function refresh()
+        local preset = timeEnabled and TIME_PRESETS[timeMode] or nil
+        local target = {}
+
+        if preset then
+            for _, prop in ipairs(TIME_PROPS) do
+                target[prop] = preset[prop]
+            end
+        end
+
+        if rtxEnabled then
+            target.Technology = Enum.Technology.Future
+            target.GlobalShadows = true
+            target.ShadowSoftness = 0.02
+            target.EnvironmentDiffuseScale = 1.0
+            target.EnvironmentSpecularScale = custom.reflections
+        end
+
+        if custom.enabled then
+            target.Brightness = custom.brightness / 10
+            target.EnvironmentSpecularScale = custom.reflections
+        end
+
+        writeLighting(target)
+        syncAtmosphere(preset)
+        syncSky(preset)
+        syncRtxEffects()
+        syncRtxWorld()
+        syncCustomEffects()
+    end
+
+    local function sliderUpdater(field, scale)
+        return function(value)
+            custom[field] = scale and value / scale or value
+            refresh()
+        end
+    end
+
+    ----------------------------------------------------------------
+    -- UI
+    ----------------------------------------------------------------
+    graphics_section:AddToggle("Enable RTX (Ultra Realistic)", function(on)
+        rtxEnabled = on
+        refresh()
+    end)
+
+    graphics_section:AddToggle("Enable Custom Time of Day", function(on)
+        timeEnabled = on
+        refresh()
+    end)
+
+    graphics_section:AddDropdown("Time of Day Preset", TIME_MODE_LIST, function(selected)
+        timeMode = selected
+        if timeEnabled then refresh() end
+    end)
+
+    graphics_section:AddToggle("Enable Custom Graphics", function(on)
+        custom.enabled = on
+        refresh()
+    end)
+
+    graphics_section:AddSlider("Custom Brightness", 5, 40, custom.brightness, sliderUpdater("brightness"))
+    graphics_section:AddSlider("Custom Saturation", 0, 100, custom.saturation, sliderUpdater("saturation"))
+    graphics_section:AddSlider("Custom Contrast", 0, 100, custom.contrast, sliderUpdater("contrast"))
+    graphics_section:AddSlider("Bloom Intensity", 0, 100, math.floor(custom.bloom * 100), sliderUpdater("bloom", 100))
+    graphics_section:AddSlider("SunRays Intensity", 0, 100, math.floor(custom.sunrays * 100), sliderUpdater("sunrays", 100))
+    graphics_section:AddSlider("Reflections Intensity", 0, 50, math.floor(custom.reflections * 10), sliderUpdater("reflections", 10))
+end
+
+--------------------------------------------------------------------
+-- CENTER THROW ITEMS
+--------------------------------------------------------------------
+-- Cambios respecto a la versión anterior:
+--  * "Tool en mano" se guarda en caché con eventos. Antes se llamaba
+--    FindFirstChildOfClass dentro del hook de __namecall, lo que pisa el
+--    método de namecall y podía romper GetMouseLocation del juego.
+--  * Guard anti-recursión (inHook) y setnamecallmethod antes de reenviar.
+--  * Hooks extra para Camera:ViewportPointToRay / ScreenPointToRay, por si el
+--    juego calcula el lanzamiento con la posición del input y no con Mouse.Hit.
+local centerThrowEnabled = false
+local toolHeld = false
+local currentCharacter
+local inHook = false
+
+local mouse = LocalPlayer:GetMouse()
+
+local raycastParams = RaycastParams.new()
+raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function trackCharacter(char)
+    currentCharacter = char
+    toolHeld = char:FindFirstChildOfClass("Tool") ~= nil
+
+    char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then toolHeld = true end
+    end)
+    char.ChildRemoved:Connect(function(child)
+        if child:IsA("Tool") then
+            toolHeld = char:FindFirstChildOfClass("Tool") ~= nil
+        end
+    end)
+end
+
+if LocalPlayer.Character then trackCharacter(LocalPlayer.Character) end
+LocalPlayer.CharacterAdded:Connect(trackCharacter)
+
+local function centerRay(camera)
+    local viewport = camera.ViewportSize
+    return camera:ViewportPointToRay(viewport.X / 2, viewport.Y / 2)
+end
+
+local function centerHit(camera)
+    local ray = centerRay(camera)
+
+    raycastParams.FilterDescendantsInstances = {currentCharacter}
+    local result = workspace:Raycast(ray.Origin, ray.Direction * 1000, raycastParams)
+
+    local position = result and result.Position or (ray.Origin + ray.Direction * 1000)
+    return position, result and result.Instance
+end
+
+local MOUSE_KEYS = {Hit = true, Target = true, UnitRay = true}
+
+local function handleMouseKey(key)
+    local camera = workspace.CurrentCamera
+    if not camera then return false end
+
+    if key == "Hit" then
+        local position = centerHit(camera)
+        return true, CFrame.new(position)
+    elseif key == "Target" then
+        local _, instance = centerHit(camera)
+        return true, instance
+    end
+    return true, centerRay(camera) -- UnitRay
+end
+
+local NAMECALL_METHODS = {GetMouseLocation = true, ViewportPointToRay = true, ScreenPointToRay = true}
+
+local hooksAvailable = type(hookmetamethod) == "function"
+    and type(newcclosure) == "function"
+    and type(checkcaller) == "function"
+    and type(getnamecallmethod) == "function"
+local canRewriteRays = type(setnamecallmethod) == "function"
+
+if hooksAvailable then
+    local ok, err = pcall(function()
+        local oldIndex
+        oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+            if centerThrowEnabled and toolHeld and not inHook
+                and self == mouse and MOUSE_KEYS[key] and not checkcaller() then
+                inHook = true
+                local success, handled, value = pcall(handleMouseKey, key)
+                inHook = false
+
+                if success and handled then
+                    return value
+                end
+            end
+            return oldIndex(self, key)
+        end))
+
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+
+            if centerThrowEnabled and toolHeld and not inHook
+                and NAMECALL_METHODS[method] and not checkcaller() then
+                local camera = workspace.CurrentCamera
+
+                if camera then
+                    if method == "GetMouseLocation" then
+                        if self == UserInputService then
+                            return camera.ViewportSize / 2
+                        end
+                    elseif canRewriteRays and self == camera then
+                        local viewport = camera.ViewportSize
+                        local y = viewport.Y / 2
+
+                        if method == "ScreenPointToRay" then
+                            y -= GuiService:GetGuiInset().Y
+                        end
+
+                        setnamecallmethod(method) -- GetGuiInset pisó el método
+                        return oldNamecall(self, viewport.X / 2, y, select(3, ...))
+                    end
+                end
+            end
+
+            return oldNamecall(self, ...)
+        end))
+    end)
+
+    if not ok then
+        warn("[BetterODH+] Center throw hook error: " .. tostring(err))
+    end
+else
+    warn("[BetterODH+] Center throw hooks unsupported")
+end
+
+misc_section:AddToggle("Center Throw Items", function(on)
+    centerThrowEnabled = on
+end)
+
+--------------------------------------------------------------------
+-- GHOST INDICATOR
+--------------------------------------------------------------------
+local GHOST_INTERVAL = 0.15
+local ghostConnection
+local ghostTimer = 0
+local billboards = {}
+
+local function removeBillboard(player)
+    billboards[player] = destroy(billboards[player])
+end
+
+local function hasKnife(player, character)
+    local backpack = player:FindFirstChild("Backpack")
+    local tool = backpack and backpack:FindFirstChild("Knife")
+    if tool and tool:IsA("Tool") then return true end
+
+    tool = character:FindFirstChild("Knife")
+    return tool ~= nil and tool:IsA("Tool")
+end
+
+local function createBillboard(rootPart)
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "GhostIndicator"
+    billboard.Size = UDim2.new(0, 100, 0, 50)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+
+    local label = Instance.new("TextLabel")
+    label.Name = "GhostText"
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = "Ghost"
+    label.TextColor3 = Color3.fromRGB(255, 0, 0)
+    label.TextScaled = true
+    label.Font = Enum.Font.SourceSansBold
+    label.Parent = billboard
+
+    billboard.Parent = rootPart
+    return billboard
+end
+
+local function checkGhost(player)
+    if player == LocalPlayer then return end
+
+    local character = player.Character
+    if not character then
+        removeBillboard(player)
+        return
+    end
+
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    local torso = character:FindFirstChild("LowerTorso")
+        or character:FindFirstChild("Torso")
+        or character:FindFirstChild("Head")
+    if not rootPart or not torso then return end
+
+    if torso.Transparency > 0.05 and hasKnife(player, character) then
+        local billboard = billboards[player]
+        if not billboard or not billboard.Parent then
+            billboards[player] = createBillboard(rootPart)
+        end
+    else
+        removeBillboard(player)
+    end
+end
+
+local function stopGhostIndicator()
+    if ghostConnection then
+        ghostConnection:Disconnect()
+        ghostConnection = nil
+    end
+    for player in pairs(billboards) do
+        removeBillboard(player)
+    end
+end
+
+Players.PlayerRemoving:Connect(removeBillboard)
+
+misc_section:AddToggle("Ghost Indicator", function(on)
+    if not on then
+        stopGhostIndicator()
+        return
+    end
+    if ghostConnection then return end
+
+    ghostConnection = RunService.Heartbeat:Connect(function(dt)
+        ghostTimer += dt
+        if ghostTimer < GHOST_INTERVAL then return end
+        ghostTimer = 0
+
+        for _, player in ipairs(Players:GetPlayers()) do
+            pcall(checkGhost, player)
+        end
+    end)
+end)
+
+--------------------------------------------------------------------
+-- MORE INVENTORY SLOTS
+--------------------------------------------------------------------
+local moreSlotsEnabled = false
+local currentMaxItems = 10
+local patched = {} -- { {fn = , index = , original = }, ... }
+local pendingToken = 0
+
+local getGC = getgc or (getgenv and getgenv().getgc)
+local readUpvalues = (debug and debug.getupvalues) or getupvalues
+local writeUpvalue = (debug and debug.setupvalue) or setupvalue
+local readInfo = (debug and debug.getinfo) or getinfo
+local readConstants = (debug and debug.getconstants) or getconstants
+
+local function isTargetFunction(fn)
+    if type(fn) ~= "function" then return false end
+
+    if readInfo then
+        local ok, info = pcall(readInfo, fn)
+        if ok and type(info) == "table" and (info.name == "updateItemFrame" or info.name == "onItemEquipped") then
+            return true
+        end
+    end
+
+    if readConstants then
+        local ok, constants = pcall(readConstants, fn)
+        if ok and type(constants) == "table" then
+            local touch, equip = false, false
+            for _, val in pairs(constants) do
+                if val == "TouchBinding" then touch = true end
+                if val == "EquipButton" then equip = true end
+            end
+            if touch and equip then return true end
+        end
+    end
+
+    return false
+end
+
+local function patchInventory()
+    if not moreSlotsEnabled then return end
+    if not (getGC and readUpvalues and writeUpvalue) then return end
+
+    -- Ya localizadas: solo actualizar el valor
+    if #patched > 0 then
+        for _, entry in ipairs(patched) do
+            pcall(writeUpvalue, entry.fn, entry.index, currentMaxItems)
+        end
+        return
+    end
+
+    local ok, gcObjects = pcall(getGC)
+    if not ok or type(gcObjects) ~= "table" then return end
+
+    for _, fn in pairs(gcObjects) do
+        if isTargetFunction(fn) then
+            local readable, upvalues = pcall(readUpvalues, fn)
+            if readable and type(upvalues) == "table" then
+                for index, val in pairs(upvalues) do
+                    if type(val) == "number" and (val == 10 or val == 3) then
+                        if pcall(writeUpvalue, fn, index, currentMaxItems) then
+                            patched[#patched + 1] = {fn = fn, index = index, original = val}
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function restoreInventory()
+    if writeUpvalue then
+        for _, entry in ipairs(patched) do
+            pcall(writeUpvalue, entry.fn, entry.index, entry.original)
+        end
+    end
+    table.clear(patched)
+end
+
+-- Evita escanear el GC en cada tick del slider
+local function schedulePatch()
+    pendingToken += 1
+    local token = pendingToken
+    task.delay(0.25, function()
+        if token == pendingToken then patchInventory() end
+    end)
+end
+
+misc_section:AddToggle("More Inventory Slot", function(on)
+    moreSlotsEnabled = on
+    if on then
+        patchInventory()
+    else
+        restoreInventory()
+    end
+end)
+
+misc_section:AddSlider("Inventory Slots", 1, 20, currentMaxItems, function(v)
+    currentMaxItems = v
+    if moreSlotsEnabled then schedulePatch() end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(1)
+    if moreSlotsEnabled then
+        table.clear(patched) -- funciones nuevas tras reaparecer
+        patchInventory()
+    end
+end)
+
+--------------------------------------------------------------------
+-- FAKE HASTE (WITH KNIFE)
+--------------------------------------------------------------------
+local KNIFE_SPEED = 19
+local hasteConnection
+local hasteHumanoid
+local lastSpeed = 16
+local holdingKnife = false
+
+local function setupHasteCharacter(char)
+    holdingKnife = false
+    hasteHumanoid = char:WaitForChild("Humanoid", 5)
+    if hasteHumanoid then
+        lastSpeed = hasteHumanoid.WalkSpeed
+    end
+end
+
+if LocalPlayer.Character then
+    task.spawn(setupHasteCharacter, LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(setupHasteCharacter)
+
+local function onHasteStep()
+    local humanoid = hasteHumanoid
+    if not humanoid or humanoid.Health <= 0 then return end
+
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local knife = char:FindFirstChild("Knife")
+    if knife and knife:IsA("Tool") then
+        if not holdingKnife then
+            lastSpeed = humanoid.WalkSpeed
+            holdingKnife = true
+        end
+        if humanoid.WalkSpeed ~= KNIFE_SPEED then
+            humanoid.WalkSpeed = KNIFE_SPEED
+        end
+    elseif holdingKnife then
+        humanoid.WalkSpeed = lastSpeed
+        holdingKnife = false
+    end
+end
+
+misc_section:AddToggle("Fake Haste (When Holding Knife)", function(on)
+    if on then
+        if not hasteConnection then
+            hasteConnection = RunService.Heartbeat:Connect(onHasteStep)
+        end
+        return
+    end
+
+    if hasteConnection then
+        hasteConnection:Disconnect()
+        hasteConnection = nil
+    end
+    if holdingKnife and hasteHumanoid and hasteHumanoid.Health > 0 then
+        hasteHumanoid.WalkSpeed = lastSpeed
+    end
+    holdingKnife = false
+end)
+
+--------------------------------------------------------------------
+-- WALLHOP
+--------------------------------------------------------------------
+local wallhopEnabled = false
+local backToNormalEnabled = false
+local selectedLookDirection = "Back"
+local wallhopBusy = false
+local wallhopJumpPower = 0 -- 0 = fuerza de salto original del juego
+
+local LOOK_ANGLES = {Back = math.pi, Right = math.pi / 2, Left = -math.pi / 2}
+
+local wallParams = RaycastParams.new()
+wallParams.FilterType = Enum.RaycastFilterType.Exclude
+
+-- skipWallCheck: el modo de esquina ya comprobó el muro por su cuenta
+local function performWallhop(skipWallCheck)
+    if wallhopBusy then return end
+
+    local character = LocalPlayer.Character
+    if not character then return end
+
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not hrp or not humanoid or humanoid:GetState() == Enum.HumanoidStateType.Dead then return end
+
+    wallParams.FilterDescendantsInstances = {character}
+    if skipWallCheck ~= true
+        and not workspace:Raycast(hrp.Position, hrp.CFrame.LookVector * 3, wallParams) then
+        return
+    end
+
+    wallhopBusy = true
+    pcall(function()
+        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+
+        if wallhopJumpPower > 0 then
+            RunService.Heartbeat:Wait() -- deja que el humanoide aplique primero su propio salto
+            if hrp.Parent then
+                local velocity = hrp.AssemblyLinearVelocity
+                hrp.AssemblyLinearVelocity = Vector3.new(velocity.X, wallhopJumpPower, velocity.Z)
+            end
+        end
+
+        if backToNormalEnabled then
+            local angle = LOOK_ANGLES[selectedLookDirection] or math.pi
+            hrp.CFrame *= CFrame.Angles(0, -angle, 0)
+            task.wait(0.15)
+            if hrp.Parent then hrp.CFrame *= CFrame.Angles(0, angle, 0) end
+        else
+            hrp.CFrame *= CFrame.Angles(0, -1, 0)
+            task.wait(0.1)
+            if hrp.Parent then hrp.CFrame *= CFrame.Angles(0, 1, 0) end
+        end
+
+        task.wait(0.1)
+    end)
+    wallhopBusy = false
+end
+
+--------------------------------------------------------------------
+-- WALLHOP AL GIRAR LA CÁMARA PEGADO A UN MURO
+--------------------------------------------------------------------
+-- Si estás EN EL AIRE, pegado a un muro, y giras la cámara, hace el wallhop.
+-- Solo funciona con el shiftlock activo o en primera persona; en tercera
+-- persona normal, o en el suelo, el giro no cuenta.
+local wallDistance = 3            -- studs: a qué distancia cuenta como "pegado"
+local turnAngle = 15              -- grados de giro de cámara dentro de TURN_WINDOW
+
+local WALL_RAYS = 12              -- rayos horizontales alrededor del personaje
+local TURN_COOLDOWN = 0.6         -- segundos entre disparos
+local WALL_SCAN_INTERVAL = 0.05   -- segundos entre comprobaciones de muro
+local TURN_WINDOW = 0.25          -- segundos en los que cuenta el giro acumulado
+
+local turnConnection
+local lastCameraYaw
+local turnAccum = 0               -- giro acumulado en radianes
+local lastTurnTrigger = 0
+local lastWallScan = 0
+
+local function horizontalUnit(vector)
+    local flat = Vector3.new(vector.X, 0, vector.Z)
+    if flat.Magnitude < 1e-4 then return nil end
+    return flat.Unit
+end
+
+local function angleDelta(a, b)
+    return (a - b + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- true si hay un muro vertical a `wallDistance` studs o menos, en cualquier dirección
+local function isHuggingWall(hrp, character)
+    wallParams.FilterDescendantsInstances = {character}
+    local origin = hrp.Position
+
+    for i = 0, WALL_RAYS - 1 do
+        local angle = i * 2 * math.pi / WALL_RAYS
+        local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
+        local result = workspace:Raycast(origin, direction * wallDistance, wallParams)
+
+        if result and math.abs(result.Normal.Y) < 0.3 then
+            return true
+        end
+    end
+    return false
+end
+
+-- Detección de primera persona y shiftlock (adaptada de Shiftlock Texture)
+local ignoreCameraMode = false
+local isCameraModeAllowed -- true en primera persona o con el shiftlock activo
+
+do
+    local gameSettings
+    pcall(function()
+        gameSettings = UserSettings():GetService("UserGameSettings")
+    end)
+
+    local function getRotationType()
+        if not gameSettings then return nil end
+
+        local ok, rotationType = pcall(function()
+            return gameSettings.RotationType
+        end)
+        return ok and rotationType or nil
+    end
+
+    -- Con margen: al saltar la cámara se aleja un instante de la cabeza y no
+    -- debe contarse como salir de primera persona.
+    local fpLatched = false
+    local fpExitSince
+
+    local function isFirstPerson()
+        local camera = workspace.CurrentCamera
+        local character = LocalPlayer.Character
+        local head = character and character:FindFirstChild("Head")
+        if not camera or not head then return fpLatched end
+
+        local distance = (camera.CFrame.Position - head.Position).Magnitude
+
+        if distance <= 1 then
+            fpLatched = true
+            fpExitSince = nil
+        elseif fpLatched then
+            if distance > 3 then
+                fpExitSince = fpExitSince or os.clock()
+                if os.clock() - fpExitSince > 0.3 then
+                    fpLatched = false
+                    fpExitSince = nil
+                end
+            else
+                fpExitSince = nil
+            end
+        end
+
+        return fpLatched
+    end
+
+    -- El Crosshair del juego solo está visible con el shiftlock activo
+    local crosshair
+    local lastCrosshairLookup = 0
+
+    local function getCrosshair()
+        if crosshair and crosshair.Parent ~= nil then return crosshair end
+        crosshair = nil
+
+        if os.clock() - lastCrosshairLookup < 1 then return nil end
+        lastCrosshairLookup = os.clock()
+
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        local topbar = playerGui and playerGui:FindFirstChild("GameTopbar")
+        local found = topbar and topbar:FindFirstChild("Crosshair", true)
+        if found and (found:IsA("ImageLabel") or found:IsA("ImageButton")) then
+            crosshair = found
+        end
+        return crosshair
+    end
+
+    local function guiShown(object)
+        local current = object
+        while current and current ~= game do
+            if current:IsA("GuiObject") then
+                if not current.Visible then return false end
+            elseif current:IsA("ScreenGui") then
+                if not current.Enabled then return false end
+            end
+            current = current.Parent
+        end
+        return true
+    end
+
+    local function isShiftlockOn()
+        if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter
+            and getRotationType() ~= Enum.RotationType.CameraRelative then
+            return false
+        end
+
+        local gameCrosshair = getCrosshair()
+        if gameCrosshair then return guiShown(gameCrosshair) end
+        return true
+    end
+
+    isCameraModeAllowed = function()
+        local firstPerson = isFirstPerson() -- siempre se evalúa para mantener el margen
+        return firstPerson or isShiftlockOn()
+    end
+end
+
+local function onTurnStep(_, dt)
+    local camera = workspace.CurrentCamera
+    local character = LocalPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not camera or not root or not humanoid or humanoid.Health <= 0 then return end
+
+    local look = horizontalUnit(camera.CFrame.LookVector)
+    if not look then return end
+
+    local yaw = math.atan2(-look.X, -look.Z)
+    local previous = lastCameraYaw
+    lastCameraYaw = yaw
+    if not previous then return end
+
+    -- solo con shiftlock activo o en primera persona
+    if not (isCameraModeAllowed() or ignoreCameraMode) then
+        turnAccum = 0
+        return
+    end
+
+    -- solo en el aire: en el suelo el giro no se acumula
+    if humanoid.FloorMaterial ~= Enum.Material.Air then
+        turnAccum = 0
+        return
+    end
+
+    -- giro acumulado que se desvanece con el tiempo
+    turnAccum = turnAccum * math.exp(-dt / TURN_WINDOW) + angleDelta(yaw, previous)
+    if math.abs(math.deg(turnAccum)) < turnAngle then return end
+
+    local now = os.clock()
+    if wallhopBusy or now - lastTurnTrigger < TURN_COOLDOWN then return end
+    if now - lastWallScan < WALL_SCAN_INTERVAL then return end
+    lastWallScan = now
+
+    if not isHuggingWall(root, character) then return end
+
+    lastTurnTrigger = now
+    turnAccum = 0
+    task.spawn(performWallhop, true)
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+    lastCameraYaw = nil
+    turnAccum = 0
+end)
+
+trickshot_section:AddToggle("Enable Wallhop", function(on)
+    wallhopEnabled = on
+end)
+
+trickshot_section:AddToggle("Back To Normal position after jump", function(on)
+    backToNormalEnabled = on
+end)
+
+trickshot_section:AddDropdown("Wallhop Look Direction", {"Back", "Right", "Left"}, function(selected)
+    selectedLookDirection = selected
+end)
+
+trickshot_section:AddKeybind("Wallhop Jump Key", "J", function()
+    task.spawn(performWallhop)
+end)
+
+trickshot_section:AddSlider("Wallhop Jump Power (0 = game default)", 0, 150, wallhopJumpPower, function(value)
+    wallhopJumpPower = value
+end)
+
+trickshot_section:AddToggle("Wallhop On Camera Turn Near Wall", function(on)
+    if on then
+        if turnConnection then return end
+        lastCameraYaw = nil
+        turnAccum = 0
+        turnConnection = RunService.Stepped:Connect(onTurnStep)
+    elseif turnConnection then
+        turnConnection:Disconnect()
+        turnConnection = nil
+    end
+end)
+
+trickshot_section:AddSlider("Wall Distance (studs)", 1, 6, wallDistance, function(value)
+    wallDistance = value
+end)
+
+trickshot_section:AddSlider("Camera Turn Angle (deg)", 5, 90, turnAngle, function(value)
+    turnAngle = value
+end)
+
+trickshot_section:AddToggle("Ignore Shiftlock / First Person Check", function(on)
+    ignoreCameraMode = on
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if wallhopEnabled then
+        task.spawn(performWallhop)
+    end
+end)
+
+--------------------------------------------------------------------
+-- TOYS
+--------------------------------------------------------------------
+-- Si no se detecta solo, asigna aquí el RemoteFunction de los juguetes, ej.:
+-- local TOY_REMOTE = ReplicatedStorage.Remotes.ToyRemote
+local TOY_REMOTE = nil
+
+local autoSpawnToysEnabled = false
+local selectedToy1 = "None"
+local selectedToy2 = "None"
+local toyRemote
+
+local function getToyRemote()
+    toyRemote = TOY_REMOTE or toyRemote
+    if toyRemote and toyRemote.Parent then return toyRemote end
+
+    for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+        if obj:IsA("RemoteFunction") and obj.Name:lower():find("toy", 1, true) then
+            toyRemote = obj
+            return obj
+        end
+    end
+    return nil
+end
+
+local function getToysFolder()
+    local backpack = LocalPlayer:WaitForChild("Backpack", 5)
+    return backpack and backpack:WaitForChild("Toys", 5) or nil
+end
+
+local function invokeToy(name)
+    if not name or name == "None" then return end
+
+    local remote = getToyRemote()
+    if not remote then
+        pcall(shared.Notify, "Toys: no se encontró el RemoteFunction", 3)
+        return
+    end
+    pcall(function() remote:InvokeServer(name) end)
+end
+
+local function spawnSelectedToys()
+    if not autoSpawnToysEnabled then return end
+
+    task.spawn(function()
+        local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+        char:WaitForChild("Humanoid", 5)
+        getToysFolder()
+        task.wait(0.5)
+
+        invokeToy(selectedToy1)
+        if selectedToy1 ~= "None" then task.wait(0.3) end
+        invokeToy(selectedToy2)
+    end)
+end
+
+LocalPlayer.CharacterAdded:Connect(spawnSelectedToys)
+
+trickshot_section:AddToggle("Auto Spawn Toys On Respawn", function(on)
+    autoSpawnToysEnabled = on
+    if on then spawnSelectedToys() end
+end)
+
+local toyDropdown1 = trickshot_section:AddDropdown("Select Toy Slot 1", {"None"}, function(selected)
+    selectedToy1 = selected
+end)
+
+local toyDropdown2 = trickshot_section:AddDropdown("Select Toy Slot 2", {"None"}, function(selected)
+    selectedToy2 = selected
+end)
+
+-- La lista se llena en segundo plano para no bloquear la carga del plugin
+task.spawn(function()
+    local folder = getToysFolder()
+    local list = {"None"}
+
+    if folder then
+        for _, toy in ipairs(folder:GetChildren()) do
+            list[#list + 1] = toy.Name
+        end
+    end
+
+    for _, dropdown in ipairs({toyDropdown1, toyDropdown2}) do
+        if type(dropdown) == "table" and dropdown.ChangeItems then
+            pcall(dropdown.ChangeItems, dropdown, list)
+        end
+    end
+end)
+
+--------------------------------------------------------------------
+-- JUMP BUTTON SIZE CHANGER (Mobile & Tablet)
+--------------------------------------------------------------------
+local jb = {
+    enabled = false,
+    size = 100,
+    button = nil,
+    originalSize = nil,
+    originalPosition = nil,
+    connection = nil,
+    timer = 0,
+    searchCooldown = 0,
+}
+
+local function findJumpButton()
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local touchGui = playerGui and playerGui:FindFirstChild("TouchGui")
+    if not touchGui then return nil end
+
+    local frame = touchGui:FindFirstChild("TouchControlFrame")
+    if frame then
+        local button = frame:FindFirstChild("JumpButton", true)
+        if button and (button:IsA("ImageButton") or button:IsA("TextButton")) then
+            return button
+        end
+    end
+
+    for _, descendant in ipairs(touchGui:GetDescendants()) do
+        if descendant.Name == "JumpButton" and (descendant:IsA("ImageButton") or descendant:IsA("TextButton")) then
+            return descendant
+        end
+    end
+    return nil
+end
+
+local function applyJumpButtonSize()
+    local button = jb.button
+    if not button or not button.Parent then
+        if jb.searchCooldown > 0 then return end
+        jb.searchCooldown = 1
+
+        button = findJumpButton()
+        jb.button = button
+        if not button then return end
+
+        jb.originalSize = button.Size
+        jb.originalPosition = button.Position
+    end
+
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local screen = camera.ViewportSize
+    local maxSize = math.max(50, math.min(screen.X, screen.Y) * 0.25)
+    local clamped = math.clamp(jb.size, 50, maxSize)
+
+    if button.AbsoluteSize.X ~= clamped then
+        button.Size = UDim2.new(0, clamped, 0, clamped)
+        button.Position = UDim2.new(1, -clamped - 20, 1, -clamped - 20)
+    end
+end
+
+local function restoreJumpButton()
+    local button = jb.button
+    if button and button.Parent and jb.originalSize then
+        button.Size = jb.originalSize
+        button.Position = jb.originalPosition
+    end
+    jb.button = nil
+end
+
+local function stopJumpButtonLoop()
+    if jb.connection then
+        jb.connection:Disconnect()
+        jb.connection = nil
+    end
+end
+
+custom_section:AddToggle("Jump Button Size Changer (Mobile & Tablet)", function(on)
+    jb.enabled = on
+
+    if not on then
+        stopJumpButtonLoop()
+        restoreJumpButton()
+        return
+    end
+
+    if not UserInputService.TouchEnabled or jb.connection then return end
+
+    jb.connection = RunService.Heartbeat:Connect(function(dt)
+        jb.searchCooldown = math.max(0, jb.searchCooldown - dt)
+        jb.timer += dt
+        if jb.timer < 0.1 then return end
+        jb.timer = 0
+
+        applyJumpButtonSize()
+    end)
+end)
+
+custom_section:AddSlider("Jump Button Size", 50, 125, jb.size, function(value)
+    jb.size = value
+    if jb.enabled and jb.connection then
+        applyJumpButtonSize()
+    end
+end)
+
+--------------------------------------------------------------------
+-- PERFORMANCE & FPS
+--------------------------------------------------------------------
+local function newWeakTable()
+    return setmetatable({}, {__mode = "k"})
+end
+
+local originalMaterials = newWeakTable()
+local originalParticleStates = newWeakTable()
+local originalTextures = newWeakTable()
+local originalTransparency = newWeakTable()
+local defaultShadows = Lighting.GlobalShadows
+
+-- FPS cap
+local fpsCapEnabled = false
+local currentFpsCap = 60
+local setCap = setfpscap or (getgenv and getgenv().setfpscap)
+
+local function applyFpsCap()
+    if type(setCap) ~= "function" then return end
+    pcall(setCap, fpsCapEnabled and currentFpsCap or 9999) -- 9999 = sin límite
+end
+
+-- true si el objeto pertenece al personaje de cualquier jugador
+local function isPlayerObject(obj)
+    local model = obj:FindFirstAncestorOfClass("Model")
+    while model do
+        if Players:GetPlayerFromCharacter(model) then return true end
+        model = model:FindFirstAncestorOfClass("Model")
+    end
+    return false
+end
+
+local function restoreProperty(store, property)
+    for obj, value in pairs(store) do
+        if obj.Parent then
+            pcall(function() obj[property] = value end)
+        end
+    end
+    table.clear(store)
+end
+
+-- Crea el callback de un toggle que aplica `apply(obj)` a todo el workspace
+-- (escaneo por tandas para no congelar el juego) y a lo que se vaya añadiendo.
+local function makeWorldToggle(apply, restore)
+    local connection
+    local token = 0
+
+    return function(on)
+        token += 1
+
+        if on then
+            local myToken = token
+            task.spawn(function()
+                local count = 0
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if token ~= myToken then return end
+                    apply(obj)
+                    count += 1
+                    if count % 1500 == 0 then task.wait() end
+                end
+            end)
+
+            if not connection then
+                connection = workspace.DescendantAdded:Connect(function(obj)
+                    task.defer(apply, obj) -- diferido: así el personaje ya está asociado a su jugador
+                end)
+            end
+        else
+            if connection then
+                connection:Disconnect()
+                connection = nil
+            end
+            restore()
+        end
+    end
+end
+
+local setSmoothPlastic = makeWorldToggle(function(obj)
+    if obj:IsA("BasePart") and obj.Material ~= Enum.Material.SmoothPlastic and not isPlayerObject(obj) then
+        if originalMaterials[obj] == nil then originalMaterials[obj] = obj.Material end
+        obj.Material = Enum.Material.SmoothPlastic
+    end
+end, function()
+    restoreProperty(originalMaterials, "Material")
+end)
+
+local setParticles = makeWorldToggle(function(obj)
+    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") then
+        if originalParticleStates[obj] == nil then originalParticleStates[obj] = obj.Enabled end
+        obj.Enabled = false
+    end
+end, function()
+    restoreProperty(originalParticleStates, "Enabled")
+end)
+
+local setTextures = makeWorldToggle(function(obj)
+    if obj:IsA("Decal") or obj:IsA("Texture") then
+        if originalTextures[obj] == nil then originalTextures[obj] = obj.Texture end
+        obj.Texture = ""
+    end
+end, function()
+    restoreProperty(originalTextures, "Texture")
+end)
+
+local function hidePart(part)
+    if originalTransparency[part] == nil then originalTransparency[part] = part.Transparency end
+    part.Transparency = 1
+end
+
+local setMeshes = makeWorldToggle(function(obj)
+    if obj:IsA("MeshPart") then
+        if not isPlayerObject(obj) then hidePart(obj) end
+    elseif obj:IsA("SpecialMesh") or obj:IsA("BlockMesh") or obj:IsA("CylinderMesh") then
+        local parent = obj.Parent
+        if parent and parent:IsA("BasePart") and not isPlayerObject(parent) then
+            hidePart(parent)
+        end
+    end
+end, function()
+    restoreProperty(originalTransparency, "Transparency")
+end)
+
+local function setShadows(on)
+    Lighting.GlobalShadows = on and false or defaultShadows
+end
+
+-- Accessories (de todos los jugadores)
+local accessoriesEnabled = false
+local accessoryOwners = {} -- referencia fuerte: los accesorios quitados no deben recolectarse
+local accessoryPlayerConns = {}
+local accessoryAddedConn, accessoryRemovingConn
+
+local function stripAccessory(accessory, player)
+    if accessoriesEnabled and accessory.Parent then
+        accessoryOwners[accessory] = player
+        accessory.Parent = nil
+    end
+end
+
+local function unwatchAccessories(player)
+    local conns = accessoryPlayerConns[player]
+    if not conns then return end
+    for _, conn in pairs(conns) do conn:Disconnect() end
+    accessoryPlayerConns[player] = nil
+end
+
+local function watchAccessories(player)
+    if accessoryPlayerConns[player] then return end
+    local conns = {}
+    accessoryPlayerConns[player] = conns
+
+    local function watchCharacter(char)
+        if conns.char then conns.char:Disconnect() end
+
+        for _, child in ipairs(char:GetChildren()) do
+            if child:IsA("Accessory") then stripAccessory(child, player) end
+        end
+        conns.char = char.ChildAdded:Connect(function(child)
+            if child:IsA("Accessory") then task.defer(stripAccessory, child, player) end
+        end)
+    end
+
+    conns.added = player.CharacterAdded:Connect(watchCharacter)
+    if player.Character then watchCharacter(player.Character) end
+end
+
+local function setAccessories(on)
+    accessoriesEnabled = on
+
+    if on then
+        for _, player in ipairs(Players:GetPlayers()) do
+            watchAccessories(player)
+        end
+        accessoryAddedConn = accessoryAddedConn or Players.PlayerAdded:Connect(watchAccessories)
+        accessoryRemovingConn = accessoryRemovingConn or Players.PlayerRemoving:Connect(unwatchAccessories)
+        return
+    end
+
+    if accessoryAddedConn then accessoryAddedConn:Disconnect() accessoryAddedConn = nil end
+    if accessoryRemovingConn then accessoryRemovingConn:Disconnect() accessoryRemovingConn = nil end
+    for player in pairs(accessoryPlayerConns) do
+        unwatchAccessories(player)
+    end
+
+    for accessory, owner in pairs(accessoryOwners) do
+        if owner.Character and not accessory.Parent then
+            pcall(function() accessory.Parent = owner.Character end)
+        end
+    end
+    table.clear(accessoryOwners)
+end
+
+-- Gray skybox
+local originalSkies = {}
+local GRAY_SKY_ID = "rbxassetid://99742693890881"
+
+local function setGraySky(on)
+    if on then
+        if Lighting:FindFirstChild("CustomGraySky") then return end
+
+        for _, obj in ipairs(Lighting:GetChildren()) do
+            if obj:IsA("Sky") then
+                originalSkies[obj] = obj.Parent
+                obj.Parent = nil
+            end
+        end
+
+        local sky = Instance.new("Sky")
+        sky.Name = "CustomGraySky"
+        sky.SkyboxBk = GRAY_SKY_ID
+        sky.SkyboxDn = GRAY_SKY_ID
+        sky.SkyboxFt = GRAY_SKY_ID
+        sky.SkyboxLf = GRAY_SKY_ID
+        sky.SkyboxRt = GRAY_SKY_ID
+        sky.SkyboxUp = GRAY_SKY_ID
+        sky.Parent = Lighting
+    else
+        destroy(Lighting:FindFirstChild("CustomGraySky"))
+        for sky, parent in pairs(originalSkies) do
+            pcall(function() sky.Parent = parent end)
+        end
+        table.clear(originalSkies)
+    end
+end
+
+perf_fps_section:AddToggle("Set FPS Cap", function(on)
+    fpsCapEnabled = on
+    if on and type(setCap) ~= "function" then
+        pcall(shared.Notify, "setfpscap no está soportado en tu executor", 3)
+    end
+    applyFpsCap()
+end)
+
+perf_fps_section:AddSlider("FPS Cap", 15, 500, currentFpsCap, function(value)
+    currentFpsCap = value
+    if fpsCapEnabled then applyFpsCap() end
+end)
+
+perf_fps_section:AddToggle("No Textures (SmoothPlastic)", setSmoothPlastic)
+perf_fps_section:AddToggle("Disable Shadows", setShadows)
+perf_fps_section:AddToggle("Disable Particles/Trails", setParticles)
+perf_fps_section:AddToggle("Hide Meshes (world only)", setMeshes)
+perf_fps_section:AddToggle("Remove Textures/Decals", setTextures)
+perf_fps_section:AddToggle("Remove Accessories", setAccessories)
+perf_fps_section:AddToggle("Gray Skybox", setGraySky)
+
+perf_fps_section:AddButton("Remove Weapon Displays", function()
+    destroy(workspace:FindFirstChild("WeaponDisplays"))
+end)
+
+warn("[BetterODH+] Loaded")
